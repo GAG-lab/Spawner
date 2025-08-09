@@ -1,0 +1,160 @@
+--[[
+Open-Source Spawner.lua
+MIT License - (c) you / anyone
+Purpose: Replacement for Luarmor-protected spawner. Works on most executors.
+Usage:
+  loadstring(<this file contents>)()
+  Spawner.Load()
+--]]
+
+local Spawner = {}
+Spawner.__version = "1.0.0"
+Spawner.__author = "open-source-rewrite"
+
+-- safe-getgenv (some executors use getgenv, others provide similar)
+local ok, genv = pcall(function() return getgenv() end)
+if ok and type(genv) == "table" then
+    genv.Spawner = Spawner
+else
+    -- fallback global if getgenv not available
+    _G.Spawner = Spawner
+    genv = _G
+end
+
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+local StarterGui = game:GetService("StarterGui")
+
+-- Utility: safe notification (tries SetCore, then ScreenGui, then print)
+local function notify(title, text, duration)
+    duration = duration or 5
+    -- try SetCore notification
+    local success = pcall(function()
+        StarterGui:SetCore("SendNotification", {
+            Title = tostring(title or "Spawner"),
+            Text = tostring(text or ""),
+            Duration = duration
+        })
+    end)
+    if success then return end
+
+    -- fallback: create a ScreenGui + TextLabel for a short while
+    local plr = Players.LocalPlayer
+    if plr and plr:FindFirstChildOfClass("PlayerGui") then
+        local gui = Instance.new("ScreenGui")
+        gui.Name = "SpawnerNotification"
+        gui.ResetOnSpawn = false
+        local label = Instance.new("TextLabel", gui)
+        label.Size = UDim2.new(0.3, 0, 0.06, 0)
+        label.Position = UDim2.new(0.35, 0, 0.02, 0)
+        label.BackgroundTransparency = 0.3
+        label.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+        label.BorderSizePixel = 0
+        label.TextColor3 = Color3.new(1,1,1)
+        label.TextScaled = true
+        label.Text = tostring(title .. " — " .. text)
+        gui.Parent = plr:FindFirstChildOfClass("PlayerGui")
+
+        -- auto-destroy after duration
+        delay(duration, function()
+            pcall(function() gui:Destroy() end)
+        end)
+        return
+    end
+
+    -- final fallback
+    pcall(function() print(("[%s] %s"):format(tostring(title), tostring(text))) end)
+end
+
+-- Basic spawn function: part
+function Spawner.SpawnPart(opts)
+    opts = opts or {}
+    local parent = opts.Parent or workspace
+    local size = opts.Size or Vector3.new(4,1,4)
+    local pos = opts.Position or Vector3.new(0,5,0)
+    local anchored = opts.Anchored ~= false
+    local name = opts.Name or "SpawnerPart"
+    local color = opts.Color or BrickColor.new("Bright red")
+
+    local part = Instance.new("Part")
+    part.Name = name
+    part.Size = size
+    part.Position = pos
+    part.Anchored = anchored
+    part.BrickColor = color
+    part.Parent = parent
+    return part
+end
+
+-- Example spawn: simple "NPC" (a model with a Humanoid and a torso part)
+function Spawner.SpawnNPC(opts)
+    opts = opts or {}
+    local model = Instance.new("Model")
+    model.Name = opts.Name or "SpawnerNPC"
+    local torso = Instance.new("Part")
+    torso.Name = "Torso"
+    torso.Size = Vector3.new(2, 2, 1)
+    torso.Position = opts.Position or Vector3.new(0, 5, 0)
+    torso.Anchored = false
+    torso.Parent = model
+
+    local humanoid = Instance.new("Humanoid")
+    humanoid.Parent = model
+
+    model.Parent = workspace
+    return model
+end
+
+-- Default settings (editable by user)
+Spawner.settings = {
+    spawnPartOnLoad = false,    -- spawn sample part when Load() is called
+    samplePartPosition = Vector3.new(0, 5, 0),
+    autoNotifyOnLoad = true     -- show a notification when module is loaded
+}
+
+-- The main Load function
+function Spawner.Load(opts)
+    opts = opts or {}
+    local s = Spawner.settings
+    for k,v in pairs(opts) do s[k] = v end
+
+    notify("Spawner", "Spawner.Load() executed. Version: "..Spawner.__version, 4)
+
+    -- Sample visible action: spawn a part if configured
+    if s.spawnPartOnLoad then
+        local part = Spawner.SpawnPart({
+            Position = s.samplePartPosition,
+            Size = Vector3.new(6,1,6),
+            Name = "SpawnerPlatform",
+            Color = BrickColor.new("Bright green"),
+            Anchored = true
+        })
+        -- small visual pulse effect (non-blocking)
+        coroutine.wrap(function()
+            for i = 1, 6 do
+                pcall(function()
+                    part.Transparency = math.clamp(i/6, 0, 1)
+                end)
+                task.wait(0.08)
+            end
+            part:Destroy()
+        end)()
+    end
+
+    -- Return something useful
+    return {
+        success = true,
+        message = "Spawner loaded and executed"
+    }
+end
+
+-- Auto-notify on script load (but do not auto-run Load unless user calls it)
+if Spawner.settings.autoNotifyOnLoad then
+    notify("Spawner", "Loaded. Call Spawner.Load() to activate.", 4)
+end
+
+-- Make sure genv.Spawner points to our table for code that waits on it
+genv.Spawner = Spawner
+
+-- Return the module for loader patterns that expect a return value
+return Spawner
